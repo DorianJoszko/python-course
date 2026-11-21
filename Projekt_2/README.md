@@ -1,14 +1,17 @@
 # Studio jakości i wizualizacji danych
 
-**Programowanie V — Projekt 2, laboratoria 6–7**
+**Przedmiot:** Programowanie V  
+**Zakres:** laboratoria 6–9  
+**Autor:** Dorian Joszko  
+**Grupa laboratoryjna:** L2
 
 ## Opis i cel projektu
 
-Studio jakości i wizualizacji danych to aplikacja konsolowa napisana w Pythonie, służąca do wczytywania danych z plików CSV, oceny ich jakości, stosowania wybranych operacji czyszczenia oraz tworzenia wykresów. Projekt realizuje etapy dotyczące analizy i przetwarzania danych (laboratorium 6) oraz wizualizacji i korelacji (laboratorium 7).
+Studio jakości i wizualizacji danych to aplikacja z interfejsem graficznym Tkinter/ttk i zachowanym trybem konsolowym, napisana w Pythonie, służąca do wczytywania danych z plików CSV, oceny ich jakości, stosowania wybranych operacji czyszczenia oraz tworzenia wykresów. Projekt obejmuje analizę i czyszczenie danych (laboratorium 6), wizualizacje i korelację (laboratorium 7), interfejs graficzny (laboratorium 8), osadzanie wykresów oraz eksport i testy (laboratorium 9).
 
 Analiza wykonywana jest na dwóch niezależnych wersjach zbioru: oryginalnej (`raw`) i roboczej (`current`). Pozwala to porównywać stan danych przed czyszczeniem i po nim bez nadpisywania oryginału.
 
-Obecna wersja wykorzystuje interfejs wiersza poleceń. Interfejs graficzny przewidziany w dalszych etapach Projektu 2 (laboratoria 8–9) nie jest częścią tej wersji.
+Graficzny punkt wejścia stanowi `app.py`, natomiast `main.py` zachowuje niezależny, wcześniejszy scenariusz uruchamiany w terminalu.
 
 ## Wymagania techniczne
 
@@ -36,6 +39,14 @@ python -m pip install -r requirements.txt
 ```
 
 ## Uruchamianie
+
+Interfejs graficzny (laboratoria 6–9):
+
+```powershell
+python app.py
+```
+
+Tryb konsolowy (laboratoria 6–7):
 
 Podstawowe uruchomienie z dołączonym zbiorem California Housing:
 
@@ -100,11 +111,46 @@ Funkcja `make_figure()` sprawdza poprawność doboru kolumn, w tym ich istnienie
 
 Moduł wyznacza również macierze korelacji Pearsona dla odpowiednich kolumn liczbowych i zapisuje wizualizacje korelacji w formacie PNG. Korelacja opisuje zależność liniową i sama w sobie nie świadczy o związku przyczynowo-skutkowym.
 
+## Interfejs graficzny i eksport — laboratoria 8–9
+
+Interfejs w Tkinter/ttk składa się z czterech zakładek: **Dane i profil**, **Czyszczenie**, **Wykresy i korelacja**, **Raport i eksport**. Dostępne są import plików CSV, podgląd zawartości i statystyk, czyszczenie, historia zmian, dynamiczny wybór kolumn, wykresy i eksport.
+
+### Generowanie i zapisywanie wykresów
+
+Funkcjonalność trzech przycisków jest rozdzielona:
+
+- **Generuj wykres** — generuje wyłącznie podgląd. Nie zapisuje plików.
+- **Zapisz PNG** — tworzy NOWY wykres z parametrów aktualnie wybranych w formularzu i zapisuje go w formacie PNG, niezależnie od podglądu.
+- **Zapisz PDF** — analogicznie zapisuje nowo wygenerowany wykres w PDF.
+
+Przyciski eksportu działają także wtedy, gdy wcześniej nie użyto przycisku podglądu. Eksport nie podmienia aktualnie wyświetlanego podglądu. Podgląd wykorzystuje jedną instancję `Figure`, `FigureCanvasTkAgg` i `NavigationToolbar2Tk`; stare osie, włącznie z paskiem kolorów macierzy korelacji, są czyszczone przed kolejnym renderowaniem.
+
+Pole **Niestandardowa nazwa pliku (opcjonalnie)** jest **domyślnie puste** i pozostaje puste podczas zmieniania typu wykresu, źródła lub kolumn. Gdy jest puste, nazwa generowana jest automatycznie:
+
+| Typ | Nazwa automatyczna |
+| --- | --- |
+| Histogram | `histogram-current-MedInc.png` |
+| Scatter | `scatter-current-MedInc-MedHouseVal.png` |
+| Boxplot | `box-current-AveRooms.png` |
+| Barplot | `bar-current-Region.png` |
+| Macierz korelacji | `korelacja-current.png` |
+
+Wpis w polu niestandardowym zastępuje nazwę automatyczną. Usunięcie wpisu natychmiast przywraca automatyczny schemat. Tytuł widoczny na wykresie jest niezależny od nazwy pliku.
+
+### Systemowe okno „Zapisz jako”
+
+Eksport wykorzystuje standardowe okno zapisu Tk/Windows z edytowalnym polem nazwy pliku oraz wyborem typu. Domyślną lokalizacją jest folder **Pobrane (Downloads)** pobierany, na Windows, ze znanej lokalizacji systemowej; później używany jest ostatnio wybrany folder. Można wybrać dowolną inną lokalizację i zmienić sugerowaną nazwę w samym oknie.
+
+Aby użytkownik mógł zobaczyć także pliki innych rozszerzeń, domyślny filtr pokazuje wszystkie pliki. Sposób wyświetlania oraz sortowanie plików według daty utworzenia są ustawieniami **systemowego Eksploratora Windows**, nie są wymuszane przez `tkinter.filedialog`. W razie potrzeby w oknie zapisu należy ustawić widok **Szczegóły**, następnie sortowanie **Data utworzenia → malejąco**.
+
+Przed otwarciem okna aplikacja oblicza kolejną wolną nazwę. Dla powtórnych eksportów sugeruje `nazwa(1).png`, `nazwa(2).png` itd. Zapis odbywa się wyłącznie do nowo tworzonego pliku, dzięki czemu istniejące pliki nie zostają nadpisane — także wtedy, kiedy ręcznie wybrano już zajętą nazwę. Faktycznie użyta ścieżka jest wyświetlana w pasku statusu.
+
 ## Struktura projektu
 
 ```text
-Lab6_Lab7_Studio_Danych/
-├── main.py                       # Punkt wejścia i przebieg analizy
+Projekt_2/
+├── app.py                        # Interfejs GUI Lab 8–9
+├── main.py                       # Oryginalny tryb konsolowy Lab 6–7
 ├── requirements.txt              # Zależności środowiska
 ├── README.md                     # Dokumentacja projektu
 ├── RAPORT_TESTOW.md              # Opis i wyniki testów
@@ -112,9 +158,14 @@ Lab6_Lab7_Studio_Danych/
 ├── studio/
 │   ├── __init__.py
 │   ├── session.py                 # Profilowanie, czyszczenie, eksport i audit_log
-│   └── plots.py                   # Wykresy i korelacje
+│   ├── plots.py                   # Historyczne wykresy Lab 7
+│   ├── plot_renderer.py           # Rysowanie w tej samej figurze
+│   ├── gui_logic.py               # Dobór kolumn i walidacja parametrów
+│   ├── file_names.py              # Automatyczne nazwy i zapis bez nadpisywania
+│   └── gui.py                     # Okno i obsługa interakcji Tkinter
 ├── tests/
-│   └── test_project.py           # Testy automatyczne
+│   ├── test_project.py            # Pierwotne testy Lab 6–7
+│   └── test_gui_export.py         # Testy eksportu i interfejsu Lab 8–9
 ├── data/                          # Zbiór referencyjny i 6 małych plików testowych
 └── wyniki/                        # Rezultaty generowane podczas uruchomienia
 ```
@@ -149,7 +200,7 @@ Alternatywnie:
 python -m pytest -q
 ```
 
-Zestaw obejmuje dziewięć testów automatycznych. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
+Zestaw obejmuje **16 testów automatycznych**: dziewięć z laboratoriów 6–7 i siedem nowych testów działania GUI oraz eksportu. Testy GUI wymagają środowiska graficznego; bez niego mogą zostać pominięte. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
 
 ## Znane ograniczenia
 
@@ -158,15 +209,23 @@ Zestaw obejmuje dziewięć testów automatycznych. Dodatkowe dane kontrolne znaj
 - Reguła zakresu `HouseAge` od 0 do 52 dotyczy danych referencyjnych, a nie wszystkich możliwych zbiorów.
 - Metoda IQR wskazuje obserwacje statystycznie odstające, które nie muszą być błędne. W domyślnej analizie są oznaczane, nie usuwane.
 - Wykres słupkowy ogranicza liczbę kategorii do 15 najczęstszych.
-- Wersja laboratoriów 6–7 nie zawiera jeszcze interfejsu graficznego.
+- GUI wymaga działającego Tkinter. Na środowiskach bez pulpitu testy GUI są pomijane.
+- Natywne okno zapisu zapewnia widok wszystkich plików, jednak sortowanie według daty utworzenia jest konfigurowane przez system Windows.
+- `main.py` zachowuje starsze, predefiniowane nazwy plików z demonstracji konsolowej; numerowanie i dialog „Zapisz jako” dotyczą przycisków w `app.py`.
 
-## Autorstwo i wykorzystanie AI
+## Autorzy i wykorzystane narzędzia
 
-Projekt opracowano w ramach przedmiotu Programowanie V jako rozwiązanie zadania dotyczącego analizy, czyszczenia i wizualizacji danych.
+**Autor projektu:** Dorian Joszko  
+**Grupa laboratoryjna:** L2  
+**Technologie i biblioteki:** Python, Tkinter/ttk, Pandas, NumPy, Matplotlib, Seaborn, Pytest.
 
-Wkład własny obejmował analizę wymagań projektowych, opracowanie założeń funkcjonalnych, rozwój i integrację poszczególnych elementów aplikacji, konfigurację środowiska programistycznego, uruchamianie i testowanie programu, weryfikację poprawności działania zaimplementowanych funkcji, analizę i interpretację uzyskanych wyników, formułowanie wniosków na podstawie przeprowadzonych analiz oraz przygotowanie dokumentacji projektowej.
+Projekt został opracowany indywidualnie w ramach przedmiotu **Programowanie V**, z wykorzystaniem nowoczesnych metod programowania wspomaganych sztuczną inteligencją.
 
-W procesie tworzenia oprogramowania wykorzystano ChatGPT (OpenAI) jako narzędzie wspomagające projektowanie struktury aplikacji, przygotowywanie propozycji kodu źródłowego i testów, opracowywanie dokumentacji oraz rozwiązywanie problemów technicznych.
+**Wkład własny** obejmował analizę wymagań projektowych, opracowanie założeń funkcjonalnych, rozwój i integrację poszczególnych elementów aplikacji, konfigurację środowiska programistycznego, uruchamianie i testowanie programu, weryfikację poprawności działania funkcji, analizę i interpretację wyników, formułowanie wniosków na podstawie przeprowadzonych analiz oraz redakcję dokumentacji projektowej.
+
+W pracach wykorzystano **ChatGPT (OpenAI)** jako narzędzie wspomagające projektowanie struktury aplikacji, tworzenie i rozwijanie kodu, przygotowanie interfejsu graficznego, opracowanie testów, analizę błędów oraz przygotowanie dokumentacji. Narzędzie nie stanowi odrębnego autora projektu; zakres jego wykorzystania został wskazany zgodnie z zasadami przedmiotu.
+
+Za ostateczny kształt rozwiązania, jego działanie, weryfikację wyników oraz sformułowane wnioski odpowiada autor projektu.
 
 ## Wykorzystane źródła i biblioteki
 

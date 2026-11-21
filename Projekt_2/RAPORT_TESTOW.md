@@ -40,3 +40,18 @@ Część wykrytych przez IQR wartości odstających może pochodzić z rzeczywis
 ## Zakres testów
 
 Testy wykonują się bez otwierania GUI, ponieważ interfejs jest przewidziany dopiero w laboratoriach 8–9. Pliki wynikowe zostały wygenerowane w środowisku Python i są dołączone do paczki.
+
+
+## Laboratoria 8–9: nazwy, dialog zapisu i rozdzielenie podglądu od eksportu
+
+Zestaw `tests/test_gui_export.py` zawiera 7 nowych testów. Sprawdzono:
+
+- puste domyślnie pole nazwy własnej, automatyczne nazwy zależne od typu, źródła, X/Y;
+- nazwa własna nie jest nadpisywana przez zmianę parametrów;
+- eksport PNG/PDF bez wcześniejszego podglądu;
+- podgląd pozostaje bez zmian podczas zapisywania innego wykresu;
+- zachowanie klasycznego okna „Zapisz jako” z polem nazwy i formatu, sugerowanie kolejnych `(1)`, `(2)`;
+- brak nadpisywania przy ręcznie wskazanej już istniejącej nazwie;
+- naprzemienne generowanie korelacji i histogramów bez pozostawiania poprzednich osi.
+
+**Wynik:** 16 testów, wszystkie OK, Python 3.13 z Tkinter/Xvfb. Nie sprawdzono zachowania natywnego dialogu bezpośrednio na Windows 11; sortowanie plików w systemowym oknie zależy od preferencji Windows.
