@@ -26,25 +26,62 @@ class DataSession:
     def from_csv(cls, path: str | Path) -> 'DataSession':
         path = Path(path)
         if not path.is_file():
-            raise FileNotFoundError(f'Brak pliku: {path}')
+            raise FileNotFoundError(f'Brak pliku: {path}. Wybierz istniejący plik CSV.')
         try:
             with path.open('r', encoding='utf-8-sig', newline='') as handle:
                 sample = handle.read(8192)
                 if not sample.strip():
-                    raise ValueError('Plik CSV jest pusty.')
+                    # Długi początkowy ciąg pustych linii nie oznacza pustego pliku.
+                    sample = handle.read()
+                if not sample.strip():
+                    raise ValueError('Plik CSV jest pusty. Dodaj nagłówek i co najmniej jeden rekord.')
                 try:
                     delimiter = csv.Sniffer().sniff(sample, delimiters=',;').delimiter
                 except csv.Error:
-                    delimiter = ';' if sample.splitlines()[0].count(';') > sample.splitlines()[0].count(',') else ','
-            df = pd.read_csv(path, sep=delimiter, encoding='utf-8-sig', on_bad_lines='error')
+                    # Nagłówek jest bardziej wiarygodny od uszkodzonych rekordów;
+                    # csv.reader uwzględnia separatory wewnątrz cudzysłowów.
+                    header_line = next(line for line in sample.splitlines() if line.strip())
+                    delimiter = max((',', ';'), key=lambda d: len(next(csv.reader([header_line], delimiter=d))))
+                handle.seek(0)
+                reader = csv.reader(handle, delimiter=delimiter, strict=True)
+                header = None
+                count = 0
+                try:
+                    while True:
+                        start_line = reader.line_num + 1
+                        row = next(reader, None)
+                        if row is None:
+                            break
+                        if not row or (len(row) == 1 and not row[0].strip()):
+                            continue
+                        if header is None:
+                            header = row
+                            continue
+                        if len(row) != len(header):
+                            raise ValueError(
+                                f'Niepoprawny wiersz CSV (linia {start_line}): '
+                                f'{len(row)} pól zamiast {len(header)}. '
+                                'Sprawdź separatory i cudzysłowy; brakującą wartość zapisz jako puste pole.')
+                        count += 1
+                except csv.Error as exc:
+                    raise ValueError(f'Niepoprawny wiersz CSV (linia {reader.line_num}): '
+                                     'sprawdź domknięcie cudzysłowów i separatory.') from exc
+                if header is None or not count:
+                    raise ValueError('Plik CSV nie zawiera rekordów. Dodaj co najmniej jeden wiersz danych pod nagłówkiem.')
+                handle.seek(0)
+                df = pd.read_csv(handle, sep=delimiter, on_bad_lines='error')
         except UnicodeError as exc:
             raise ValueError('Nieprawidłowe kodowanie CSV. Zapisz plik jako UTF-8.') from exc
         except pd.errors.ParserError as exc:
-            raise ValueError(f'Niepoprawny wiersz CSV (liczba pól nie pasuje do nagłówka): {exc}') from exc
+            raise ValueError(f'Niepoprawny wiersz CSV: {exc}. Sprawdź separatory i cudzysłowy.') from exc
         except pd.errors.EmptyDataError as exc:
-            raise ValueError('Plik CSV nie ma danych.') from exc
+            raise ValueError('Plik CSV nie ma danych. Dodaj nagłówek i rekordy.') from exc
+        except OSError as exc:
+            raise ValueError(f'Nie można odczytać pliku CSV: {exc}. Sprawdź ścieżkę i uprawnienia.') from exc
         if len(df.columns) == 1 and (',' in df.columns[0] or ';' in df.columns[0]):
-            raise ValueError('Nie udało się poprawnie odczytać separatora CSV.')
+            # Separator w cytowanej nazwie pojedynczej kolumny jest poprawny.
+            if len(header) != 1:
+                raise ValueError('Nie udało się odczytać separatora CSV. Użyj przecinka lub średnika.')
         return cls(df)
 
     def _record(self, operation: str, before: int, affected: int, **params) -> int:
@@ -171,9 +208,22 @@ class DataSession:
         values = self.numeric(column)
         return values.notna() & ~values.between(*bounds)
 
-    def handle_outliers(self, column: str, factor: float = 1.5, strategy: str = 'mark') -> int:
-        if strategy not in ('mark', 'clip', 'drop'):
-            raise ValueError('Strategia odstających: mark, clip lub drop.')
+    @staticmethod
+    def outlier_reason(strategy: str) -> str:
+        reasons = {
+            'mark': 'Zachowanie wartości i oznaczenie obserwacji do dalszej weryfikacji.',
+            'clip': 'Ograniczenie wpływu skrajnych wartości bez usuwania rekordów.',
+            'drop': 'Usunięcie obserwacji uznanych przez użytkownika za nieodpowiednie do analizy.',
+            'keep': 'Zachowanie wszystkich wartości; odchylenie statystyczne nie dowodzi błędu.',
+        }
+        if strategy not in reasons:
+            raise ValueError('Strategia odstających: mark, clip, drop lub keep.')
+        return reasons[strategy]
+
+    def handle_outliers(self, column: str, factor: float = 1.5, strategy: str = 'mark',
+                        reason: str = '') -> int:
+        default_reason = self.outlier_reason(strategy)
+        reason = reason.strip() or default_reason
         bounds = self.iqr_bounds(column, factor)
         mask = self.iqr_mask(column, factor)
         before = len(self.current)
@@ -183,8 +233,9 @@ class DataSession:
             self.current[column] = self.numeric(column).clip(*bounds)
         elif strategy == 'drop':
             self.current = self.current.loc[~mask].copy()
-        return self._record('Outliery IQR', before, mask.sum(), kolumna=column,
-                            factor=factor, progi=bounds, strategia=strategy)
+        return self._record('Outliery IQR', before, 0 if strategy == 'keep' else mask.sum(),
+                            kolumna=column, factor=factor, progi=bounds, strategia=strategy,
+                            wykryte=int(mask.sum()), uzasadnienie=reason)
 
     def reset(self) -> None:
         before = len(self.current)

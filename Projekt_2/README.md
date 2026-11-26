@@ -96,6 +96,23 @@ Klasa `DataSession` zawiera również operacje: `drop_missing()`, `fill_missing(
 
 Zmiany danych roboczych rejestrowane są w dzienniku operacji (`audit_log`) zawierającym czas, nazwę operacji, liczbę rekordów przed zmianą i po niej, liczbę rekordów objętych operacją oraz parametry.
 
+### Walidacja plików CSV
+
+Przed wczytaniem danych przez Pandas aplikacja sprawdza strukturę rekordów przy użyciu `csv.reader` w trybie ścisłym. Wykrywa zarówno zbyt małą, jak i zbyt dużą liczbę pól względem nagłówka, niezamknięte cudzysłowy, nieprawidłowe kodowanie UTF-8 oraz pliki puste lub zawierające wyłącznie nagłówek. Komunikaty wskazują sposób poprawy pliku, a w przypadku niezgodnej liczby pól podają numer linii i oczekiwaną liczbę pól. Puste pole z zachowanym separatorem jest prawidłowym brakiem danych, np. `1,,A`; rekord o niepełnej strukturze nie jest automatycznie uzupełniany. Cytowane separatory i wielowierszowe pola tekstowe są obsługiwane. Nieudany import w GUI nie zastępuje wcześniej wczytanej sesji.
+
+### Wartości odstające — reguła, decyzja i uzasadnienie
+
+Metoda IQR wyznacza kwartyle Q1 i Q3, rozstęp IQR = Q3 − Q1 oraz granice Q1 − k × IQR i Q3 + k × IQR (domyślnie k = 1,5). Przycisk **Sprawdź IQR** pokazuje granice i liczbę wykrytych obserwacji bez modyfikacji danych. Jeśli granic nie można wyznaczyć (np. zbyt mało danych lub zerowy IQR), aplikacja informuje o tym użytkownika.
+
+| Strategia | Uzasadnienie domyślne |
+| --- | --- |
+| Oznacz | Zachowanie wartości i wskazanie obserwacji do dalszej weryfikacji. |
+| Przytnij | Ograniczenie wpływu skrajnych wartości bez usuwania rekordów. |
+| Usuń | Usunięcie obserwacji uznanych przez użytkownika za nieodpowiednie do analizy. |
+| Pozostaw | Zachowanie wszystkich wartości, ponieważ odchylenie statystyczne nie dowodzi błędu. |
+
+Użytkownik może podać własne uzasadnienie w opcjonalnym polu. Przed wykonaniem każdej strategii GUI pokazuje kolumnę, mnożnik, progi, liczbę wykrytych obserwacji i uzasadnienie oraz wymaga potwierdzenia. Anulowanie nie zmienia danych ani historii. W `audit_log` i eksportowanym `raport_zmian.csv` zapisywane są progi, mnożnik, strategia, liczba wykrytych obserwacji i uzasadnienie (własne lub domyślne). Strategia „Pozostaw” zapisuje decyzję, ale nie modyfikuje danych; liczba rekordów dotkniętych operacją wynosi zero. Tryb konsolowy zachowuje dotychczasowe wywołania i korzysta z uzasadnień domyślnych.
+
 ## Funkcjonalności — laboratorium 7
 
 Moduł wizualizacji wykorzystuje Matplotlib i Seaborn. Dostępne są cztery typy wykresów:
@@ -164,7 +181,7 @@ Projekt_2/
 │   ├── file_names.py              # Automatyczne nazwy i zapis bez nadpisywania
 │   └── gui.py                     # Okno i obsługa interakcji Tkinter
 ├── tests/
-│   ├── test_project.py            # Pierwotne testy Lab 6–7
+│   ├── test_project.py            # Testy Lab 6–7 i rozszerzone testy jakości
 │   └── test_gui_export.py         # Testy eksportu i interfejsu Lab 8–9
 ├── data/                          # Zbiór referencyjny i 6 małych plików testowych
 └── wyniki/                        # Rezultaty generowane podczas uruchomienia
@@ -200,7 +217,7 @@ Alternatywnie:
 python -m pytest -q
 ```
 
-Zestaw obejmuje **16 testów automatycznych**: dziewięć z laboratoriów 6–7 i siedem nowych testów działania GUI oraz eksportu. Testy GUI wymagają środowiska graficznego; bez niego mogą zostać pominięte. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
+Zestaw obejmuje **25 testów automatycznych**: dziewięć pierwotnych testów laboratoriów 6–7, siedem testów GUI i eksportu oraz dziewięć dodatkowych testów walidacji CSV, strategii IQR, raportowania i integracji GUI. Testy GUI wymagają środowiska graficznego; bez niego mogą zostać pominięte. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
 
 ## Znane ograniczenia
 

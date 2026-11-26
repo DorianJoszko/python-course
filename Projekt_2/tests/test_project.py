@@ -63,6 +63,80 @@ class TestLab6(unittest.TestCase):
             self.assertTrue((Path(tmp) / 'raport_zmian.csv').is_file())
 
 
+    def test_csv_wrong_field_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'wrong.csv'
+            for delimiter in (',', ';'):
+                for row, actual in [(f'1{delimiter}2', 2), (f'1{delimiter}2{delimiter}3{delimiter}4', 4)]:
+                    with self.subTest(delimiter=delimiter, actual=actual):
+                        path.write_text(delimiter.join(['a', 'b', 'c']) + '\n' + row + '\n', encoding='utf-8')
+                        with self.assertRaisesRegex(ValueError, rf'linia 2.*{actual} pól zamiast 3'):
+                            DataSession.from_csv(path)
+
+    def test_csv_empty_and_header_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'empty.csv'
+            for content in ('', '  \n', 'a,b\n'):
+                with self.subTest(content=content):
+                    path.write_text(content, encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'Dodaj'):
+                        DataSession.from_csv(path)
+
+    def test_csv_invalid_encoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'encoding.csv'
+            path.write_bytes(b'a,b\n1,\xff\n')
+            with self.assertRaisesRegex(ValueError, 'UTF-8'):
+                DataSession.from_csv(path)
+
+    def test_csv_quoted_fields_and_explicit_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'quoted.csv'
+            path.write_text('a;b;c\n1;"A;B";\n2;"tekst\nwielowierszowy";3\n', encoding='utf-8')
+            session = DataSession.from_csv(path)
+            self.assertEqual(session.raw.shape, (2, 3))
+            self.assertEqual(session.raw.iloc[0]['b'], 'A;B')
+            self.assertTrue(pd.isna(session.raw.iloc[0]['c']))
+            self.assertEqual(
+    session.raw.iloc[1]['b'].replace('\r\n', '\n'),
+    'tekst\nwielowierszowy'
+)
+
+    def test_csv_unclosed_quote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'quote.csv'
+            path.write_text('a,b\n1,"tekst\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'cudzysłow'):
+                DataSession.from_csv(path)
+
+    def test_iqr_keep_and_reason_in_export(self):
+        session = DataSession.from_csv(DATA / 'test_04_zakres_outlier.csv')
+        original = session.current.copy(deep=True)
+        self.assertEqual(session.iqr_mask('AveRooms').sum(), 1)
+        self.assertEqual(session.handle_outliers('AveRooms', strategy='keep', reason='Wartość potwierdzona.'), 0)
+        pd.testing.assert_frame_equal(session.current, original)
+        self.assertEqual(session.audit_log[-1]['rekordy_dotkniete'], 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            session.export_report(tmp)
+            report = pd.read_csv(Path(tmp) / 'raport_zmian.csv')
+            self.assertIn("'wykryte': 1", report.iloc[-1]['parametry'])
+            self.assertIn('Wartość potwierdzona.', report.iloc[-1]['parametry'])
+
+    def test_iqr_strategies_and_default_reason(self):
+        for strategy in ('mark', 'clip', 'drop'):
+            with self.subTest(strategy=strategy):
+                session = DataSession.from_csv(DATA / 'test_04_zakres_outlier.csv')
+                original = session.raw.copy(deep=True)
+                self.assertEqual(session.handle_outliers('AveRooms', strategy=strategy), 1)
+                self.assertIn(session.outlier_reason(strategy), session.audit_log[-1]['parametry'])
+                pd.testing.assert_frame_equal(session.raw, original)
+                if strategy == 'drop':
+                    self.assertEqual(len(session.current), len(original) - 1)
+                else:
+                    self.assertEqual(len(session.current), len(original))
+                    pd.testing.assert_series_equal(session.current['HouseAge'], original['HouseAge'])
+
+
 class TestLab7(unittest.TestCase):
     def setUp(self):
         self.s = DataSession(pd.DataFrame({'number': [1, 2, 3, 4, 5, 6], 'y': [3, 1, 4, 2, 7, 6], 'cat': ['A', 'B', 'A', 'C', 'B', 'A'], 'constant': [5]*6}))
@@ -87,6 +161,50 @@ class TestLab7(unittest.TestCase):
         self.assertIn('number', corr)
         self.assertNotIn('constant', corr)
         self.assertAlmostEqual(corr.loc['number','number'], 1)
+
+
+class TestQualityGUI(unittest.TestCase):
+    def setUp(self):
+        import tkinter as tk
+        from studio.gui import StudioApp
+        try:
+            self.app = StudioApp()
+        except tk.TclError:
+            self.skipTest('Integracja GUI wymaga wyświetlacza/Xvfb.')
+        self.app.withdraw()
+        self.addCleanup(self.app._on_close)
+        self.assertTrue(self.app.load_path(DATA / 'test_04_zakres_outlier.csv'))
+
+    def test_failed_import_preserves_session(self):
+        from unittest.mock import patch
+        original = self.app.session
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'wrong.csv'
+            path.write_text('a,b,c\n1,2\n', encoding='utf-8')
+            with patch('studio.gui.messagebox.showerror') as error:
+                self.assertFalse(self.app.load_path(path))
+                self.assertIn('linia 2', error.call_args.args[1])
+                self.assertIs(self.app.session, original)
+
+    def test_iqr_preview_confirmation_and_custom_reason(self):
+        from unittest.mock import patch
+        app = self.app
+        app.clean_column.set('AveRooms')
+        app.outlier_strategy.set('Pozostaw')
+        app.outlier_reason.set('Wartość zweryfikowana.')
+        original = app.session.current.copy(deep=True)
+        app.check_iqr()
+        self.assertIn('progi', app.operation_result.cget('text'))
+        self.assertEqual(app.session.audit_log, [])
+        with patch('studio.gui.messagebox.askyesno', return_value=False):
+            app.apply_operation('iqr')
+        self.assertEqual(app.session.audit_log, [])
+        with patch('studio.gui.messagebox.askyesno', return_value=True) as dialog:
+            app.apply_operation('iqr')
+            self.assertIn('Wartość zweryfikowana.', dialog.call_args.args[1])
+        self.assertIn('Wartość zweryfikowana.', app.session.audit_log[-1]['parametry'])
+        self.assertEqual(app.outlier_reason.get(), '')
+        pd.testing.assert_frame_equal(app.session.current, original)
 
 
 if __name__ == '__main__':

@@ -67,6 +67,7 @@ class StudioApp(tk.Tk):
         self.missing_strategy=tk.StringVar(value='Mediana')
         self.range_strategy=tk.StringVar(value='Oznacz')
         self.outlier_strategy=tk.StringVar(value='Oznacz')
+        self.outlier_reason=tk.StringVar(value='')
         self.minimum=tk.StringVar(value='0')
         self.maximum=tk.StringVar(value='52')
         self.factor=tk.StringVar(value='1.5')
@@ -154,9 +155,11 @@ class StudioApp(tk.Tk):
         f=ttk.LabelFrame(inside,text='Wartości odstające IQR',padding=12);f.pack(fill='x',pady=8)
         ttk.Label(f,text='Mnożnik IQR').grid(row=0,column=0,sticky='w');ttk.Entry(f,textvariable=self.factor,width=15).grid(row=1,column=0,padx=5)
         ttk.Label(f,text='Strategia').grid(row=0,column=1,sticky='w')
-        ttk.Combobox(f,textvariable=self.outlier_strategy,values=['Oznacz','Przytnij','Usuń'],state='readonly',width=17).grid(row=1,column=1,padx=5)
+        ttk.Combobox(f,textvariable=self.outlier_strategy,values=['Oznacz','Przytnij','Usuń','Pozostaw'],state='readonly',width=17).grid(row=1,column=1,padx=5)
         ttk.Button(f,text='Sprawdź IQR',command=self.check_iqr).grid(row=1,column=2,padx=5)
         ttk.Button(f,text='Zastosuj strategię',command=lambda:self.apply_operation('iqr')).grid(row=1,column=3,padx=5)
+        ttk.Label(f,text='Uzasadnienie (opcjonalnie; puste = opis wybranej strategii)').grid(row=2,column=0,columnspan=4,sticky='w',pady=(10,2))
+        ttk.Entry(f,textvariable=self.outlier_reason,width=70).grid(row=3,column=0,columnspan=4,sticky='we',padx=5)
         self.operation_result=ttk.Label(inside,text='Brak wykonanych operacji.');self.operation_result.pack(anchor='w',pady=10)
 
     def _chart_ui(self):
@@ -208,6 +211,7 @@ class StudioApp(tk.Tk):
         except (OSError,ValueError,UnicodeError) as exc:
             self._err('Błąd importu CSV',exc);return False
         self.session=loaded;self.current_path=Path(path)
+        self.outlier_reason.set('')
         self._clear_chart();self._refresh_all();self.status.set(f'Wczytano: {Path(path).name}')
         self.tabs.select(self.data_tab)
         return True
@@ -266,7 +270,12 @@ class StudioApp(tk.Tk):
     def check_iqr(self):
         try:
             s=self._require_session();f=parse_number(self.factor.get(),'Mnożnik IQR')
-            self.operation_result.config(text=f'Wykryto {s.iqr_mask(self.clean_column.get(),f).sum()} obserwacji odstających; dane bez zmian.')
+            col=self.clean_column.get();bounds=s.iqr_bounds(col,f)
+            if bounds is None:
+                info='IQR: brak wyznaczalnych progów (za mało danych lub zerowy IQR); dane bez zmian.'
+            else:
+                info=f'IQR (k={f:g}), progi [{bounds[0]:.6g}; {bounds[1]:.6g}]: wykryto {s.iqr_mask(col,f).sum()} odstających; dane bez zmian.'
+            self.operation_result.config(text=info)
         except (ValueError,TypeError) as exc:self._err('Błąd IQR',exc)
 
     def apply_operation(self,kind):
@@ -282,9 +291,16 @@ class StudioApp(tk.Tk):
                 count=s.apply_range(col,a,b,strat)
             elif kind=='iqr':
                 f=parse_number(self.factor.get(),'Mnożnik IQR')
-                strat={'Oznacz':'mark','Przytnij':'clip','Usuń':'drop'}[self.outlier_strategy.get()]
-                if strat!='mark' and not messagebox.askyesno('Potwierdzenie','Zmienić lub usunąć obserwacje odstające?',parent=self):return
-                count=s.handle_outliers(col,f,strat)
+                strat={'Oznacz':'mark','Przytnij':'clip','Usuń':'drop','Pozostaw':'keep'}[self.outlier_strategy.get()]
+                bounds=s.iqr_bounds(col,f); detected=int(s.iqr_mask(col,f).sum())
+                reason=self.outlier_reason.get().strip() or s.outlier_reason(strat)
+                thresholds=f'[{bounds[0]:.6g}; {bounds[1]:.6g}]' if bounds is not None else 'niewyznaczalne'
+                if not messagebox.askyesno('Potwierdzenie IQR',
+                    f'Kolumna: {col}\nMnożnik IQR: {f:g}\nProgi: {thresholds}\nWykryte: {detected}\nStrategia: {self.outlier_strategy.get()}\nUzasadnienie: {reason}\n\nZastosować strategię?',parent=self):return
+                count=s.handle_outliers(col,f,strat,reason=reason)
+                self.outlier_reason.set('')
+                self._after_operation(f'IQR: wykryto {detected}, rekordy objęte operacją: {count}; progi: {thresholds}.')
+                return
             else:raise ValueError('Nieznana operacja.')
             self._after_operation(f'{kind}: liczba rekordów objętych operacją: {count}.')
         except (ValueError,KeyError,TypeError) as exc:self._err('Błąd czyszczenia',exc)
