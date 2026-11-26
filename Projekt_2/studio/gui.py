@@ -135,10 +135,10 @@ class StudioApp(tk.Tk):
         inside=ttk.Frame(canvas);w=canvas.create_window((0,0),window=inside,anchor='nw')
         inside.bind('<Configure>',lambda _e:canvas.configure(scrollregion=canvas.bbox('all')))
         canvas.bind('<Configure>',lambda e:canvas.itemconfigure(w,width=e.width))
-        f=ttk.LabelFrame(inside,text='Operacje podstawowe',padding=12);f.pack(fill='x',pady=8)
+        f=ttk.LabelFrame(inside,text='Operacje podstawowe — cały zbiór',padding=12);f.pack(fill='x',pady=8)
         ttk.Button(f,text='Usuń pełne duplikaty',command=lambda:self.apply_operation('duplicates')).pack(side='left',padx=5)
-        ttk.Button(f,text='Usuń wiersze z brakami w wybranej kolumnie',command=lambda:self.apply_operation('drop_missing')).pack(side='left',padx=5)
-        f=ttk.LabelFrame(inside,text='Kolumna i uzupełnianie braków',padding=12);f.pack(fill='x',pady=8)
+        ttk.Button(f,text='Usuń wiersze z brakami w dowolnej kolumnie',command=lambda:self.apply_operation('drop_missing')).pack(side='left',padx=5)
+        f=ttk.LabelFrame(inside,text='Kolumna do operacji szczegółowych i uzupełnianie braków',padding=12);f.pack(fill='x',pady=8)
         ttk.Label(f,text='Kolumna').grid(row=0,column=0,sticky='w')
         self.clean_box=ttk.Combobox(f,textvariable=self.clean_column,state='readonly',width=25)
         self.clean_box.grid(row=1,column=0,padx=5,pady=5)
@@ -200,7 +200,7 @@ class StudioApp(tk.Tk):
         return self.session
 
     def open_csv(self):
-        chosen=filedialog.askopenfilename(parent=self,title='Otwórz CSV',filetypes=[('Pliki CSV','*.csv'),('Wszystkie pliki','*.*')])
+        chosen=filedialog.askopenfilename(parent=self,title='Otwórz CSV',initialdir=r'C:\Users\joszk\Desktop\Semestr 7\programowanie v\python-course\Projekt_2\data',filetypes=[('Pliki CSV','*.csv'),('Wszystkie pliki','*.*')])
         if chosen:self.load_path(Path(chosen))
 
     def open_example(self):
@@ -282,7 +282,7 @@ class StudioApp(tk.Tk):
         try:
             s=self._require_session();col=self.clean_column.get()
             if kind=='duplicates': count=s.drop_exact_duplicates()
-            elif kind=='drop_missing':count=s.drop_missing([col])
+            elif kind=='drop_missing':count=s.drop_missing()
             elif kind=='fill_missing':count=s.fill_missing(col,{'Mediana':'median','Średnia':'mean','Dominanta':'mode'}[self.missing_strategy.get()])
             elif kind=='range':
                 a=parse_number(self.minimum.get(),'Minimum');b=parse_number(self.maximum.get(),'Maksimum')

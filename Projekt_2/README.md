@@ -82,6 +82,8 @@ Program wypisuje w terminalu profil danych przed przetwarzaniem i po nim, raport
 
 ### Czyszczenie danych
 
+W GUI przyciski **Usuń pełne duplikaty** oraz **Usuń wiersze z brakami w dowolnej kolumnie** działają na całym zbiorze roboczym, niezależnie od wybranej kolumny. Rekord jest usuwany, jeśli ma co najmniej jeden brak danych. Uzupełnianie braków, kontrola zakresu oraz IQR nadal dotyczą wyłącznie wskazanej kolumny. Dla `test_03_braki_duplikaty.csv` po usunięciu jednego duplikatu pozostają 4 rekordy, a po usunięciu dwóch rekordów z brakami pozostają 2. Dane surowe nie są modyfikowane.
+
 Przykładowy przebieg dla dołączonego zbioru California Housing:
 
 1. Usunięcie pełnych, powtarzających się rekordów.
@@ -217,7 +219,7 @@ Alternatywnie:
 python -m pytest -q
 ```
 
-Zestaw obejmuje **25 testów automatycznych**: dziewięć pierwotnych testów laboratoriów 6–7, siedem testów GUI i eksportu oraz dziewięć dodatkowych testów walidacji CSV, strategii IQR, raportowania i integracji GUI. Testy GUI wymagają środowiska graficznego; bez niego mogą zostać pominięte. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
+Zestaw obejmuje **27 testów automatycznych**: dziewięć pierwotnych testów laboratoriów 6–7, siedem testów GUI i eksportu oraz jedenaście dodatkowych testów walidacji CSV, strategii IQR, raportowania i integracji GUI. Testy GUI wymagają środowiska graficznego; bez niego mogą zostać pominięte. Dodatkowe dane kontrolne znajdują się w folderze `data/` (`test_01`–`test_06`), a opis testów i oczekiwanych zachowań w pliku `RAPORT_TESTOW.md`.
 
 ## Znane ograniczenia
 

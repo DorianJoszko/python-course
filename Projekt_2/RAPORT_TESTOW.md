@@ -55,3 +55,12 @@ Zestaw `tests/test_gui_export.py` zawiera 7 nowych testów. Sprawdzono:
 - naprzemienne generowanie korelacji i histogramów bez pozostawiania poprzednich osi.
 
 **Wynik:** 16 testów, wszystkie OK, Python 3.13 z Tkinter/Xvfb. Nie sprawdzono zachowania natywnego dialogu bezpośrednio na Windows 11; sortowanie plików w systemowym oknie zależy od preferencji Windows.
+
+## Rozszerzona walidacja CSV, IQR i czyszczenie całego zbioru
+
+Zestaw rozszerzono o walidację kodowania i struktury CSV, zachowanie sesji po błędzie importu, obsługę cytowanych pól wielowierszowych, uzasadnienia i potwierdzenie strategii IQR oraz dwa testy zakresu operacji czyszczenia w GUI. Test wielowierszowych pól uwzględnia zakończenia linii CRLF i LF.
+
+- `test_03_braki_duplikaty.csv`: przy wybranej kolumnie `id` usunięcie pełnych duplikatów pozostawia 4 rekordy; usunięcie braków w dowolnej kolumnie pozostawia 2 rekordy (id 1 i 4). Ponowne usunięcie braków nie usuwa żadnego rekordu. Dane surowe pozostają niezmienione.
+- Imputacja medianą w kolumnie `value` nie zmienia kolumny `group` ani liczby rekordów.
+
+Weryfikacja końcowa: `python -m unittest discover -s tests -v` — **27/27 OK**, 3,532 s, Python 3.13.5, Linux/Tkinter/Xvfb. Testy GUI wykonane w środowisku graficznym Xvfb; ponowne uruchomienie na Windowsie po tej aktualizacji pozostaje do potwierdzenia.

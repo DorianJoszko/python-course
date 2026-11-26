@@ -97,10 +97,7 @@ class TestLab6(unittest.TestCase):
             self.assertEqual(session.raw.shape, (2, 3))
             self.assertEqual(session.raw.iloc[0]['b'], 'A;B')
             self.assertTrue(pd.isna(session.raw.iloc[0]['c']))
-            self.assertEqual(
-    session.raw.iloc[1]['b'].replace('\r\n', '\n'),
-    'tekst\nwielowierszowy'
-)
+            self.assertEqual(session.raw.iloc[1]['b'].replace('\r\n', '\n'), 'tekst\nwielowierszowy')
 
     def test_csv_unclosed_quote(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +171,33 @@ class TestQualityGUI(unittest.TestCase):
         self.app.withdraw()
         self.addCleanup(self.app._on_close)
         self.assertTrue(self.app.load_path(DATA / 'test_04_zakres_outlier.csv'))
+
+    def test_global_missing_and_duplicates_ignore_selected_column(self):
+        app = self.app
+        self.assertTrue(app.load_path(DATA / 'test_03_braki_duplikaty.csv'))
+        original = app.session.raw.copy(deep=True)
+        app.clean_column.set('id')
+        app.apply_operation('duplicates')
+        self.assertEqual(len(app.session.current), 4)
+        self.assertEqual(app.session.audit_log[-1]['rekordy_dotkniete'], 1)
+        app.apply_operation('drop_missing')
+        self.assertEqual(len(app.session.current), 2)
+        self.assertEqual(app.session.current['id'].tolist(), [1, 4])
+        self.assertEqual(app.session.audit_log[-1]['rekordy_dotkniete'], 2)
+        pd.testing.assert_frame_equal(app.session.raw, original)
+        app.apply_operation('drop_missing')
+        self.assertEqual(app.session.audit_log[-1]['rekordy_dotkniete'], 0)
+
+    def test_fill_missing_remains_column_specific(self):
+        app = self.app
+        self.assertTrue(app.load_path(DATA / 'test_03_braki_duplikaty.csv'))
+        app.clean_column.set('value')
+        app.missing_strategy.set('Mediana')
+        original_group = app.session.current['group'].copy()
+        app.apply_operation('fill_missing')
+        self.assertEqual(app.session.current['value'].isna().sum(), 0)
+        pd.testing.assert_series_equal(app.session.current['group'], original_group)
+        self.assertEqual(len(app.session.current), 5)
 
     def test_failed_import_preserves_session(self):
         from unittest.mock import patch
